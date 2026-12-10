@@ -6,6 +6,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlmodel import Session, delete, func, select
+from oceens import signals
 from oceens.core.auth import get_current_user
 from oceens.core.database import SessionDep
 from oceens.models import Answer, Module, Option, Program, Question, Respondent, Section, Submission, Survey, User
@@ -208,6 +209,7 @@ async def create_survey(
         logger.info("[SONDAGE+IMPORT] Transaction COMMIT réussie !")
 
     except Exception as e:
+        signals.report(e)
         logger.exception(
             "[SONDAGE+IMPORT] ERREUR — ROLLBACK : %s: %s",
             type(e).__name__,
@@ -645,6 +647,7 @@ def submit_reponses(
         session.commit()
 
     except Exception as e:
+        signals.report(e)
         session.rollback()
         return JSONResponse(
             content={"error": f"Erreur lors de l'enregistrement : {str(e)}"},
@@ -755,7 +758,8 @@ def delete_survey(
     try:
         delete_survey_with_relations(session, survey_id)
         session.commit()
-    except Exception:
+    except Exception as error:
+        signals.report(error)
         session.rollback()
         return JSONResponse(
             content={"error": "Impossible de supprimer le sondage."},

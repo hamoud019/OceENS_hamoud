@@ -196,6 +196,7 @@ def process_summary(session, summary_row, http_session, md, checked_models):
                 provider, model, session=http_session
             )
         except (LLMConfigError, RequestException) as error:
+            signals.report(error)
             # Non mémorisé : la panne peut être transitoire.
             logger.exception(
                 "Vérification du modèle %s impossible chez %s", model, provider.name
@@ -253,12 +254,14 @@ def process_summary(session, summary_row, http_session, md, checked_models):
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
     except LLMConfigError as error:
+        signals.report(error)
         logger.error("Fournisseur %s mal configuré : %s", provider.name, error)
         finish_summary(
             session, summary_row, STATUS_CONFIG_ERROR, metadata_text=str(error)
         )
         return
     except RequestException as error:
+        signals.report(error)
         logger.warning("Appel au fournisseur %s en échec : %s", provider.name, error)
         finish_summary(
             session, summary_row, STATUS_TIMEOUT, metadata_text=str(error)
@@ -357,7 +360,8 @@ def main():
                         process_summary(
                             session, summary_row, http_session, md, checked_models
                         )
-                    except Exception:
+                    except Exception as error:
+                        signals.report(error)
                         # Filet de sécurité : une exception inattendue ne doit ni
                         # arrêter le daemon, ni laisser la ligne bloquée à 0.
                         logger.exception(
