@@ -7,11 +7,17 @@ qui manque, plutôt que de laisser un environnement muet sans le dire.
 
 Chaque processus du service (`oceens`, `oceens-summaries`) appelle `start()`
 une fois au démarrage, pas à l'import, et `stop()` à l'arrêt.
+
+Rien de ce qui part vers PostHog ne porte le jeton que la passerelle du cours
+cache dans le chemin de l'URL du fournisseur LLM (`DEFAULT_PROVIDER_BASE_URL`) :
+une erreur d'appel cite cette URL, et PostHog n'est pas un lieu pour un secret.
 """
 
 import logging
 import os
+import traceback
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
@@ -19,9 +25,15 @@ from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 from posthog import Posthog
 
-__all__ = ["Signals", "SETTINGS", "report", "start", "stop"]
+__all__ = ["Signals", "SETTINGS", "mask", "report", "start", "stop"]
 
 SETTINGS = ("POSTHOG_PROJECT_TOKEN", "POSTHOG_HOST", "POSTHOG_ENVIRONMENT")
+
+# Réglages dont l'URL peut porter un secret dans son chemin.
+URL_SETTINGS_WITH_SECRETS = ("DEFAULT_PROVIDER_BASE_URL",)
+
+# Un segment de chemin assez long pour être un jeton, pas un mot comme `v1`.
+_SECRET_SEGMENT_LENGTH = 16
 
 # Le client du processus, posé par `start()` : `report()` le trouve sans qu'on
 # le passe à chaque endroit qui rattrape une exception.
@@ -34,6 +46,49 @@ class Signals:
 
     client: Posthog
     log_provider: LoggerProvider
+
+
+def _url_secrets() -> list[str]:
+    secrets = []
+    for name in URL_SETTINGS_WITH_SECRETS:
+        path = urlsplit((os.environ.get(name) or "").strip()).path
+        secrets += [s for s in path.split("/") if len(s) >= _SECRET_SEGMENT_LENGTH]
+    return secrets
+
+
+def mask(text: str) -> str:
+    """Remplace par `***` chaque jeton caché dans le chemin d'une URL secrète."""
+    for secret in _url_secrets():
+        text = text.replace(secret, "***")
+    return text
+
+
+def _mask_event(value):
+    """Masque chaque chaîne d'un événement PostHog, à toute profondeur."""
+    if isinstance(value, str):
+        return mask(value)
+    if isinstance(value, dict):
+        return {key: _mask_event(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_mask_event(item) for item in value]
+    return value
+
+
+class _MaskingHandler(LoggingHandler):
+    """Exporte une copie masquée de chaque ligne, trace d'exception comprise.
+
+    La copie laisse intact l'enregistrement que lisent les autres handlers.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        message = record.getMessage()
+        if record.exc_info:
+            message += "\n" + "".join(traceback.format_exception(*record.exc_info))
+        masked = logging.makeLogRecord(
+            {**record.__dict__, "msg": mask(message), "args": None,
+             "exc_info": None, "exc_text": None}
+        )
+        super().emit(masked)
 
 
 def start(service_name: str, loggers: tuple[str, ...] = ()) -> Signals | None:
@@ -59,6 +114,7 @@ def start(service_name: str, loggers: tuple[str, ...] = ()) -> Signals | None:
         token,
         host=host,
         enable_exception_autocapture=True,
+        before_send=_mask_event,
         super_properties={"environment": environment},
     )
 
@@ -75,7 +131,7 @@ def start(service_name: str, loggers: tuple[str, ...] = ()) -> Signals | None:
             )
         )
     )
-    handler = LoggingHandler(logger_provider=log_provider)
+    handler = _MaskingHandler(logger_provider=log_provider)
     root = logging.getLogger()
     root.addHandler(handler)
     root.setLevel(logging.INFO)
