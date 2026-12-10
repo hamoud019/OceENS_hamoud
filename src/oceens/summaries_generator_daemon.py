@@ -18,6 +18,8 @@ fichier ne connaît ni URL, ni format de payload, ni fournisseur particulier.
 service externe.
 """
 
+import atexit
+from contextlib import nullcontext
 import json
 import logging
 import signal
@@ -26,9 +28,11 @@ import time
 
 from dotenv import load_dotenv
 from markdown_it import MarkdownIt
+import posthog
 from requests.exceptions import RequestException
 from sqlmodel import Session, select
 
+from oceens import signals
 from oceens.core.database import engine
 from oceens.models import Answer, LLMProvider, Prompt, Submission, Summary
 from oceens.services.llm_client import (
@@ -62,7 +66,10 @@ STATUS_CONFIG_ERROR = 500
 
 
 def signal_handler(signal_number, frame):
-    """Arrête proprement le daemon sur Ctrl+C (SIGINT)."""
+    """Arrête proprement le daemon sur Ctrl+C (SIGINT) ou SIGTERM.
+
+    `sys.exit` laisse `atexit` envoyer ce qui reste des signaux de production.
+    """
     logger.info("Arrêt du daemon de synthèses.")
     sys.exit(0)
 
@@ -291,6 +298,13 @@ def process_summary(session, summary_row, http_session, md, checked_models):
     )
 
 
+def posthog_context(started):
+    """Un contexte PostHog sur le client du daemon, ou rien s'il est éteint."""
+    if started is None:
+        return nullcontext()
+    return posthog.new_context(client=started.client)
+
+
 def main():
     """Boucle principale du daemon : dépile la file `summaries` en continu.
 
@@ -303,6 +317,13 @@ def main():
         format="%(levelname)s:     %(message)s",
     )
 
+    # Le client du daemon, créé ici et non à l'import. Arrêté par atexit : à
+    # SIGTERM (l'arrêt d'`oceens`), `signal_handler` sort par `sys.exit`.
+    started = signals.start("oceens-summaries", loggers=("uvicorn.error",))
+    if started is not None:
+        atexit.register(signals.stop, started)
+    signal.signal(signal.SIGTERM, signal_handler)
+
     md = MarkdownIt()  # convertisseur markdown → HTML pour le rendu final
     http_session = build_cache_session("cache_llm.db")
 
@@ -310,33 +331,46 @@ def main():
     # durée du processus.
     checked_models = {}
 
-    logger.info("Daemon de synthèses démarré.")
+    # Tout ce que le daemon rapporte porte l'identité `oceens-summaries` : ses
+    # erreurs se comptent en sondages atteints, pas en utilisateurs.
+    with posthog_context(started):
+        if started is not None:
+            posthog.identify_context("oceens-summaries")
 
-    while True:
-        with Session(engine) as session:
-            summary_row = session.exec(
-                select(Summary).where(Summary.http_status == 0)
-            ).first()
+        logger.info("Daemon de synthèses démarré.")
 
-            if not summary_row:
-                time.sleep(POLL_INTERVAL_SECONDS)
-                continue
+        while True:
+            with Session(engine) as session:
+                summary_row = session.exec(
+                    select(Summary).where(Summary.http_status == 0)
+                ).first()
 
-            try:
-                process_summary(session, summary_row, http_session, md, checked_models)
-            except Exception:
-                # Filet de sécurité : une exception inattendue ne doit ni
-                # arrêter le daemon, ni laisser la ligne bloquée à 0.
-                logger.exception(
-                    "Erreur inattendue sur la synthèse %s", summary_row.summary_id
-                )
-                session.rollback()
-                finish_summary(
-                    session,
-                    summary_row,
-                    STATUS_CONFIG_ERROR,
-                    metadata_text="Erreur interne pendant la génération.",
-                )
+                if not summary_row:
+                    time.sleep(POLL_INTERVAL_SECONDS)
+                    continue
+
+                # Un contexte par ligne traitée, au sondage qu'elle sert.
+                with posthog_context(started):
+                    if started is not None:
+                        posthog.tag("survey_id", summary_row.survey_id)
+                    try:
+                        process_summary(
+                            session, summary_row, http_session, md, checked_models
+                        )
+                    except Exception:
+                        # Filet de sécurité : une exception inattendue ne doit ni
+                        # arrêter le daemon, ni laisser la ligne bloquée à 0.
+                        logger.exception(
+                            "Erreur inattendue sur la synthèse %s",
+                            summary_row.summary_id,
+                        )
+                        session.rollback()
+                        finish_summary(
+                            session,
+                            summary_row,
+                            STATUS_CONFIG_ERROR,
+                            metadata_text="Erreur interne pendant la génération.",
+                        )
 
 
 if __name__ == "__main__":
