@@ -216,6 +216,12 @@ def create_app():
     # Routeur d'authentification (login/logout/callback Azure Entra ID)
     app.include_router(auth_router)
 
+    # TEMPORAIRE (Lab 3, étape 5) : prouve que l'Error tracking reçoit une
+    # exception, avec l'e-mail connecté, depuis staging. Retirée juste après.
+    @app.get("/lab3/raise")
+    async def lab3_raise():
+        raise RuntimeError("Lab 3 step 5: my own exception on staging")
+
     # Fichiers statiques (les templates Jinja sont montés dans dependencies.py)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
