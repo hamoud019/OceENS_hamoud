@@ -58,6 +58,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 # Valeurs de RUN_SUMMARIES_DAEMON interprétées comme "activé"
 _TRUTHY = {"1", "true", "yes", "on"}
 
+# Le commit dont l'image est construite, passé au build (Dockerfile, REVISION).
+REVISION = os.environ.get("REVISION", "unknown")
+
 
 def _maybe_start_summaries_daemon():
     """Lance le daemon de synthèses en process séparé si demandé par l'env.
@@ -172,6 +175,17 @@ def create_app():
 
         if response.status_code == 404 and request.url.path != "/":
             return RedirectResponse(url="/", status_code=303)
+        return response
+
+    @app.middleware("http")
+    async def send_revision(request: Request, call_next):
+        """Renvoie dans `X-Revision` le commit dont l'image est construite.
+
+        Le déploiement attend que ce commit réponde : un 200 seul peut venir
+        de l'ancien conteneur, qu'App Service sert tant que le nouveau démarre.
+        """
+        response = await call_next(request)
+        response.headers["X-Revision"] = REVISION
         return response
 
     # Routeur d'authentification (login/logout/callback Azure Entra ID)
