@@ -21,6 +21,9 @@ dependencies = [
     "pandas==3.0.5",            # Agrégation des données et export CSV
     "requests-cache==1.3.3",    # Cache des requêtes LLM
     "markdown-it-py==4.2.0",    # Markdown du LLM converti en HTML
+    "posthog==7.60.0",          # Error tracking des environnements déployés
+    "opentelemetry-sdk==1.44.0", # Logs envoyés à PostHog
+    "opentelemetry-exporter-otlp-proto-http==1.44.0", # Leur export OTLP en HTTP
 ]
 
 # Commandes installées avec le paquet. Elles remplacent les `python fichier.py`

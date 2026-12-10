@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 
 from dotenv import load_dotenv
+import posthog
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -27,7 +28,8 @@ from sqlmodel import Session, select
 from starlette.middleware.sessions import SessionMiddleware
 import uvicorn
 
-from oceens.core.auth import AUTH_MODE, SECRET_KEY, router as auth_router
+from oceens import signals
+from oceens.core.auth import AUTH_MODE, SECRET_KEY, get_current_user, router as auth_router
 from oceens.core.database import create_db_and_tables, engine
 from oceens.core.dependencies import logger
 from oceens.core.seed import DEFAULT_PROVIDER_NAME, seed_all_if_necessary
@@ -57,6 +59,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 # Valeurs de RUN_SUMMARIES_DAEMON interprétées comme "activé"
 _TRUTHY = {"1", "true", "yes", "on"}
+
+# Le commit dont l'image est construite, passé au build (Dockerfile, REVISION).
+REVISION = os.environ.get("REVISION", "unknown")
 
 
 def _maybe_start_summaries_daemon():
@@ -124,6 +129,10 @@ async def lifespan(app: FastAPI):
     du daemon de synthèses en parallèle (si RUN_SUMMARIES_DAEMON est activé).
     Après le `yield` (à l'arrêt) : arrêt du daemon puis journalisation.
     """
+    # Avant tout le reste, pour que les lignes du démarrage partent aussi.
+    # Le handler de logs va sur la racine et sur `uvicorn`, qui ne propage pas.
+    app.state.signals = signals.start("oceens", loggers=("uvicorn", "uvicorn.error"))
+
     logger.info("Initialisation de la base de données...")
     create_db_and_tables()
     seed_all_if_necessary()
@@ -144,6 +153,7 @@ async def lifespan(app: FastAPI):
             daemon_process.kill()  # forcer si toujours vivant après 10s
 
     logger.info("Fermeture de la connexion...")
+    signals.stop(app.state.signals)
 
 
 def create_app():
@@ -155,6 +165,24 @@ def create_app():
         description="Système de gestion et de connexion pour étudiants, professeurs et admins",
         lifespan=lifespan,
     )
+
+    app.state.signals = None
+
+    # Déclaré avant SessionMiddleware : ajouté plus tôt, il tourne à l'intérieur
+    # de celle-ci, une fois la session chargée. Une exception qui sort du
+    # contexte est capturée, avec l'e-mail de l'utilisateur, puis relancée.
+    @app.middleware("http")
+    async def posthog_context(request: Request, call_next):
+        """Exécute chaque requête dans un contexte PostHog à son utilisateur."""
+        started = request.app.state.signals
+        if started is None:
+            return await call_next(request)
+
+        with posthog.new_context(client=started.client):
+            user = get_current_user(request)
+            if user and user.get("email"):
+                posthog.identify_context(user["email"])
+            return await call_next(request)
 
     # SessionMiddleware (authentification)
     app.add_middleware(
@@ -172,6 +200,17 @@ def create_app():
 
         if response.status_code == 404 and request.url.path != "/":
             return RedirectResponse(url="/", status_code=303)
+        return response
+
+    @app.middleware("http")
+    async def send_revision(request: Request, call_next):
+        """Renvoie dans `X-Revision` le commit dont l'image est construite.
+
+        Le déploiement attend que ce commit réponde : un 200 seul peut venir
+        de l'ancien conteneur, qu'App Service sert tant que le nouveau démarre.
+        """
+        response = await call_next(request)
+        response.headers["X-Revision"] = REVISION
         return response
 
     # Routeur d'authentification (login/logout/callback Azure Entra ID)
