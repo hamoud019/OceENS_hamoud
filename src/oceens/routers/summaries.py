@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlmodel import delete, insert, select
+from oceens import signals
 from oceens.core.database import SessionDep
 from oceens.models import Answer, Question, Submission, Summary
 from oceens.core.dependencies import logger
@@ -98,6 +99,7 @@ def generate_summaries(request: Request, survey_id: int, request_data: SummaryRe
         session.exec(insert(Summary),params=rows_to_insert)
         session.commit()
     except Exception as e:
+        signals.report(e)
         # En cas d'erreur, tout annuler pour ne pas laisser le sondage bloqué
         session.rollback()
         return JSONResponse(
@@ -152,6 +154,7 @@ def destroy_summaries(request: Request, survey_id: int, session: SessionDep):
                 )
         session.commit()
     except Exception as e:
+        signals.report(e)
         session.rollback()
         return JSONResponse(
             content={"error": f"Impossible de retirer ces résumés. ({e})"},

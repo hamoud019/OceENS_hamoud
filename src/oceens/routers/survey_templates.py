@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import delete, func, select
+from oceens import signals
 from oceens.core.auth import get_current_user
 from oceens.core.database import SessionDep
 from oceens.models import Option, Question, Role, Section, Survey, Template, User
@@ -114,7 +115,8 @@ def create_template(
         session.add(tpl)
         session.commit()
         session.refresh(tpl)
-    except Exception:
+    except Exception as error:
+        signals.report(error)
         session.rollback()
         return JSONResponse({"error": "Erreur lors de la création."}, status_code=500)
 
@@ -154,7 +156,8 @@ def update_template(
     try:
         session.add(tpl)
         session.commit()
-    except Exception:
+    except Exception as error:
+        signals.report(error)
         session.rollback()
         return JSONResponse({"error": "Erreur lors de la mise à jour."}, status_code=500)
 
@@ -206,7 +209,8 @@ def delete_template(request: Request, template_id: int, session: SessionDep):
             session.delete(sec)
         session.delete(tpl)
         session.commit()
-    except Exception:
+    except Exception as error:
+        signals.report(error)
         session.rollback()
         return JSONResponse({"error": "Erreur lors de la suppression."}, status_code=500)
 
@@ -242,7 +246,8 @@ def toggle_template_active(request: Request, template_id: int, session: SessionD
     try:
         session.add(tpl)
         session.commit()
-    except Exception:
+    except Exception as error:
+        signals.report(error)
         session.rollback()
         return JSONResponse({"error": "Erreur lors de la mise à jour."}, status_code=500)
 
@@ -331,7 +336,8 @@ def duplicate_template(request: Request, template_id: int, session: SessionDep):
                     ))
 
         session.commit()
-    except Exception:
+    except Exception as error:
+        signals.report(error)
         session.rollback()
         return JSONResponse({"error": "Erreur lors de la duplication."}, status_code=500)
 
