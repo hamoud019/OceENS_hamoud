@@ -30,6 +30,10 @@ inputs:
   mistral-api-key:
     description: MISTRAL_API_KEY, the key of the default LLM provider.
     required: true
+  llm-base-url:
+    description: The default provider's base URL. Empty, Mistral's own. Fork production calls the course's gateway, whose path carries a token, so it is a secret.
+    required: false
+    default: ""
   posthog-project-token:
     description: POSTHOG_PROJECT_TOKEN. Empty, PostHog stays off.
     required: false
@@ -52,7 +56,9 @@ runs:
     # - RUN_SUMMARIES_DAEMON=1: the image runs one command, `oceens`. launch.sh
     #   started `oceens-summaries` beside it; here `oceens` starts it.
     # - DEFAULT_PROVIDER_*: the default provider calls Mistral, since locallm
-    #   cannot be reached from outside the school network (ADR-0014).
+    #   cannot be reached from outside the school network (ADR-0014). Fork
+    #   production calls it through the course's gateway instead, the URL the
+    #   Instructor gave each Student, held as the secret LLM_BASE_URL.
     # - POSTHOG_*: all three or none. With no token, none is written and any
     #   left from an earlier deploy is deleted, so PostHog stays off.
     - name: Write this environment's settings
@@ -64,6 +70,7 @@ runs:
         SECRET_KEY: ${{ inputs.secret-key }}
         DEV_LOGIN_KEY: ${{ inputs.dev-login-key }}
         MISTRAL_API_KEY: ${{ inputs.mistral-api-key }}
+        LLM_BASE_URL: ${{ inputs.llm-base-url }}
         POSTHOG_PROJECT_TOKEN: ${{ inputs.posthog-project-token }}
       run: |
         for name in SECRET_KEY DEV_LOGIN_KEY MISTRAL_API_KEY; do
@@ -80,7 +87,7 @@ runs:
             AUTH_MODE=dev \
             RUN_SUMMARIES_DAEMON=1 \
             DEFAULT_PROVIDER_API_TYPE=openai \
-            DEFAULT_PROVIDER_BASE_URL=https://api.mistral.ai/v1 \
+            "DEFAULT_PROVIDER_BASE_URL=${LLM_BASE_URL:-https://api.mistral.ai/v1}" \
             DEFAULT_PROVIDER_MODEL=ministral-14b-latest \
             DEFAULT_PROVIDER_KEY_ENV=MISTRAL_API_KEY \
             "SECRET_KEY=$SECRET_KEY" \
