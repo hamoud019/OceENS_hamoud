@@ -740,7 +740,10 @@ The image runs one command, `oceens`; `RUN_SUMMARIES_DAEMON=1` makes it start
 environments hold generated data and no real users, so they are the exceptions
 to the checklist above: they sign in through the [dev sign-in](#dev-sign-in),
 each with its own `DEV_LOGIN_KEY` and `SECRET_KEY`, and they call Mistral, as
-locallm cannot be reached from Azure. SQLite stays on the container's own disk
+locallm cannot be reached from Azure. Fork production calls it through the
+course's gateway: its `DEV_LOGIN_KEY` and its `LLM_BASE_URL` are the ones the
+Instructor gave this fork, and the gateway's URL carries a token in its path,
+which `oceens.signals` masks in everything sent to PostHog. SQLite stays on the container's own disk
 (`WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`): every deploy and every restart
 starts from a freshly seeded database. What lasts is what is sent to PostHog.
 
