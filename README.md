@@ -709,6 +709,41 @@ duplicates are refused.
       `LOCAL_DATABASE_DIR` pointing at the right directory
 - [ ] `oceens-summaries` started if LLM summaries are used (see `RUN_SUMMARIES_DAEMON`)
 
+## How this fork is deployed
+
+`.github/workflows/architecture.yml` deploys the default branch,
+`course-2026-fallback-clean-bench`, to two Azure App Service apps on one Linux B1
+plan, always on: **Fork staging** and **Fork production**. Each is a GitHub
+Environment of the same name, holding its Azure variables (`AZURE_CLIENT_ID`,
+`AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`,
+`AZURE_WEBAPP_NAME`) and its own secrets (`SECRET_KEY`, `DEV_LOGIN_KEY`,
+`MISTRAL_API_KEY`, and optionally `POSTHOG_PROJECT_TOKEN`). The deploy writes
+them to the app at every deploy (`.github/actions/deploy-to-app-service`).
+
+- **Staging, deploy on green.** A push to the default branch whose
+  `architecture` and `test` jobs pass is built into one image, tagged with its
+  commit (`ghcr.io/hamoud019/oceens_hamoud:<commit>`), and deployed to staging.
+  The image carries its commit as `REVISION`, which the application sends back
+  in the `X-Revision` header. The deploy passes only once `/dev/login` answers
+  `200` with that commit. No pull request and no red run is ever deployed.
+- **Production, by Promotion only.** A run started by hand reads the push runs
+  on the default branch, newest first, skips each whose `deploy to staging` did
+  not pass, and deploys the image of the first that did. It builds nothing:
+  Fork production only ever runs an image staging already ran.
+
+```sh
+gh workflow run architecture.yml --repo hamoud019/OceENS_hamoud --ref course-2026-fallback-clean-bench
+```
+
+The image runs one command, `oceens`; `RUN_SUMMARIES_DAEMON=1` makes it start
+`oceens-summaries` too, the two processes `launch.sh` started. A fork's
+environments hold generated data and no real users, so they are the exceptions
+to the checklist above: they sign in through the [dev sign-in](#dev-sign-in),
+each with its own `DEV_LOGIN_KEY` and `SECRET_KEY`, and they call Mistral, as
+locallm cannot be reached from Azure. SQLite stays on the container's own disk
+(`WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`): every deploy and every restart
+starts from a freshly seeded database. What lasts is what is sent to PostHog.
+
 ---
 
 ## Validating a change
