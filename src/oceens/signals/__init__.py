@@ -19,9 +19,13 @@ from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 from posthog import Posthog
 
-__all__ = ["Signals", "SETTINGS", "start", "stop"]
+__all__ = ["Signals", "SETTINGS", "report", "start", "stop"]
 
 SETTINGS = ("POSTHOG_PROJECT_TOKEN", "POSTHOG_HOST", "POSTHOG_ENVIRONMENT")
+
+# Le client du processus, posé par `start()` : `report()` le trouve sans qu'on
+# le passe à chaque endroit qui rattrape une exception.
+_client: Posthog | None = None
 
 
 @dataclass
@@ -80,12 +84,29 @@ def start(service_name: str, loggers: tuple[str, ...] = ()) -> Signals | None:
         if not logger.propagate:
             logger.addHandler(handler)
 
+    global _client
+    _client = client
     return Signals(client=client, log_provider=log_provider)
+
+
+def report(exception: BaseException) -> None:
+    """Rapporte une exception que le code rattrape et à laquelle il répond lui-même.
+
+    Le contexte d'une requête ne capture que l'exception qui en sort : une
+    exception rattrapée en chemin n'atteint l'Error tracking que par ici. Le
+    rapport porte l'identité du contexte courant (l'e-mail connecté, ou
+    `oceens-summaries` et son sondage). Ne fait rien si PostHog est éteint, et
+    la réponse donnée à l'utilisateur reste la même.
+    """
+    if _client is not None:
+        _client.capture_exception(exception)
 
 
 def stop(signals: Signals | None) -> None:
     """Envoie ce qui reste en file, puis arrête le client et les logs."""
+    global _client
     if signals is None:
         return
+    _client = None
     signals.client.shutdown()
     signals.log_provider.shutdown()
