@@ -79,7 +79,8 @@ def survey_progress(session: Session, survey_id: int) -> SurveyProgress:
         .group_by(Summary.http_status)
     ).all()
     counts = {status: count for status, count in rows}
-    queue_pending = _queue_pending(session) if counts.get(STATUS_PENDING) else 0
+    # Only this survey's pending jobs: a survey waits for its own summaries.
+    queue_pending = counts.get(STATUS_PENDING, 0)
     return _progress(counts, queue_pending)
 
 
