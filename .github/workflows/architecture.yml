@@ -15,7 +15,11 @@
 name: Check, test and deploy
 
 on:
+  # A push to a pull request's branch is checked by its pull_request run: a
+  # push run too would run the same jobs twice (docs/ci-cost.md). The default
+  # branch keeps its push runs, which deploy to staging.
   push:
+    branches: [course-2026-fallback-clean-bench]
   pull_request:
   workflow_dispatch:
 
