@@ -4,11 +4,18 @@ La file `summaries` est partagée par tous les sondages : l'estimation compte
 chaque synthèse en attente, quel que soit son sondage.
 """
 
+from datetime import timedelta
+
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
 from oceens.models import Summary
 from oceens.services.summaries_progress import every_survey_progress, survey_progress
+
+# Hypothèses du Design Document (EPF-MDE/OceENS#114), voir docs/adr/0002.
+JOBS_PER_SURVEY = 45  # A
+TYPICAL_JOB = timedelta(seconds=20)  # B
+REQUIREMENT_D = timedelta(hours=3)  # D : un sondage prêt en 3 h au plus
 
 
 @pytest.fixture
@@ -33,6 +40,35 @@ def test_estimate_counts_every_pending_job_of_the_queue(session):
 
     assert progress.pending == 45
     assert progress.estimated_seconds_left == 9000
+
+
+def left(progress):
+    return timedelta(seconds=progress.estimated_seconds_left)
+
+
+def test_a_survey_alone_in_the_queue_is_ready_within_d(session):
+    add_pending(session, 1, JOBS_PER_SURVEY)
+
+    progress = survey_progress(session, survey_id=1)
+
+    assert left(progress) == JOBS_PER_SURVEY * TYPICAL_JOB  # 15 min
+    assert left(progress) <= REQUIREMENT_D
+
+
+def test_twelve_surveys_still_fit_d_and_a_thirteenth_does_not(session):
+    """Où le design cesse de tenir D : au-delà de 540 jobs dans la file.
+
+    Au-delà, D est manqué, mais l'estimation reste vraie : c'est la promesse.
+    """
+    for survey_id in range(1, 13):
+        add_pending(session, survey_id, JOBS_PER_SURVEY)
+    assert left(survey_progress(session, survey_id=12)) == REQUIREMENT_D
+
+    add_pending(session, 13, JOBS_PER_SURVEY)
+    progress = survey_progress(session, survey_id=13)
+
+    assert left(progress) > REQUIREMENT_D
+    assert left(progress) == 13 * JOBS_PER_SURVEY * TYPICAL_JOB  # 3 h 15
 
 
 def add(session, survey_id, status, count):
