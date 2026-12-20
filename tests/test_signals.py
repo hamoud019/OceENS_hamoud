@@ -72,3 +72,35 @@ def test_an_exported_log_line_and_its_traceback_carry_no_token(unset):
     )
     assert "0123456789abcdef0123456789abcdef" not in exported
     assert "oceens/***/v1" in exported
+
+
+def test_a_request_line_reaches_posthog_without_the_client_address(unset):
+    """Derrière App Service, uvicorn écrit l'adresse réelle du visiteur.
+
+    PostHog n'en a pas besoin pour compter les requêtes d'une route : la ligne
+    part sans elle, avec la méthode, le chemin et le statut.
+    """
+    import logging
+
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import (
+        InMemoryLogRecordExporter,
+        SimpleLogRecordProcessor,
+    )
+
+    exporter = InMemoryLogRecordExporter()
+    provider = LoggerProvider()
+    provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
+    handler = signals._MaskingHandler(logger_provider=provider)
+    record = logging.LogRecord(
+        "uvicorn.access", logging.INFO, __file__, 0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("37.66.226.164:58182", "POST", "/api/surveys/5", "1.1", 200),
+        None,
+    )
+
+    handler.emit(record)
+
+    exported = [str(item.log_record.body) for item in exporter.get_finished_logs()]
+    assert exported == ['- - "POST /api/surveys/5 HTTP/1.1" 200']
+    assert record.args[0] == "37.66.226.164:58182", "the console keeps its line"
