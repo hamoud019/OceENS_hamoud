@@ -4,6 +4,14 @@
 "generate", or, beyond that, the programme manager sees a true estimate of the time left,
 not a bare "12/45". (Design Document, EPF-MDE/OceENS#114; spec EPF-MDE/OceENS#153.)
 
+**The number came first.** The order, by date:
+1. **25 September 2026:** I wrote the 3 h requirement and its assumptions in my Design Document
+   (EPF-MDE/OceENS#114), before any code.
+2. **2 October 2026:** the module and its first test came after it, in
+   [#2](https://github.com/hamoud019/OceENS_hamoud/pull/2). The test was red before the module existed.
+3. **December 2026:** this ADR brings that requirement into this repository and adds the
+   design's limits, since the Design Document lives outside it.
+
 **Where the number comes from.**
 
 | | Value | Kind | Source |
@@ -21,6 +29,18 @@ not a bare "12/45". (Design Document, EPF-MDE/OceENS#114; spec EPF-MDE/OceENS#15
 `oceens.services.summaries_progress`, counts the whole queue and returns the time left
 (pending jobs of the queue × `SECONDS_PER_JOB`); the three dashboards and the survey list
 read it, and the robot button shows "environ N min restantes".
+
+**The seam, and why it earns its place: locality, not leverage.**
+- **The seam:** `survey_progress(session, survey_id)` in
+  `src/oceens/services/summaries_progress.py`, line 74 (and `every_survey_progress`, line 90,
+  for the dashboards).
+- **Why locality:** the three dashboards (programme manager, facilitator, admin) and the survey
+  list used to count done, pending and errors themselves, and a template decided alone what
+  "finished" means. Now they all ask the module
+  ([#8](https://github.com/hamoud019/OceENS_hamoud/pull/8)), so a change to the estimate
+  (`SECONDS_PER_JOB`, or how the queue is counted) is made in one place.
+- **Why not leverage:** only one table and one daemon sit behind it, so there is no second
+  real version to plug in. The in-memory database of the tests is the only other one.
 
 **Where it stops holding.**
 
