@@ -59,6 +59,12 @@ runs:
     #   cannot be reached from outside the school network (ADR-0014). Fork
     #   production calls it through the course's gateway instead, the URL the
     #   Instructor gave each Student, held as the secret LLM_BASE_URL.
+    # - FORWARDED_ALLOW_IPS=*: App Service ends HTTPS at its front end and
+    #   forwards plain HTTP from 169.254.x, with X-Forwarded-Proto: https.
+    #   uvicorn trusts that header only from 127.0.0.1 by default, so url_for
+    #   wrote http:// links to the CSS and JS, which browsers block on an https
+    #   page: every page showed unstyled. Only the front end reaches the
+    #   container, so trusting every address is safe here.
     # - POSTHOG_*: all three or none. With no token, none is written and any
     #   left from an earlier deploy is deleted, so PostHog stays off.
     - name: Write this environment's settings
@@ -86,6 +92,7 @@ runs:
             WEBSITES_ENABLE_APP_SERVICE_STORAGE=false \
             AUTH_MODE=dev \
             RUN_SUMMARIES_DAEMON=1 \
+            "FORWARDED_ALLOW_IPS=*" \
             DEFAULT_PROVIDER_API_TYPE=openai \
             "DEFAULT_PROVIDER_BASE_URL=${LLM_BASE_URL:-https://api.mistral.ai/v1}" \
             DEFAULT_PROVIDER_MODEL=ministral-14b-latest \
@@ -148,6 +155,13 @@ runs:
           elapsed=$(( $(date +%s) - start ))
           if [ "$answer" = "200 $revision" ]; then
             echo "$url answers 200 from $revision, ${elapsed} s after the image was set"
+            # A page served over https must link its CSS and JS over https too.
+            insecure=$(curl -s --max-time 30 "$url" | grep -o "http://$APP_NAME[^\"]*" || true)
+            if [ -n "$insecure" ]; then
+              echo "$url links files over http, which browsers block:" >&2
+              echo "$insecure" >&2
+              exit 1
+            fi
             exit 0
           fi
           echo "Attempt $attempt, ${elapsed} s: $url answered ${answer:-nothing}, waiting for 200 $revision"
