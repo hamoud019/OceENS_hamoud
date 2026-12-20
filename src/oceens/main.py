@@ -131,7 +131,11 @@ async def lifespan(app: FastAPI):
     """
     # Avant tout le reste, pour que les lignes du démarrage partent aussi.
     # Le handler de logs va sur la racine et sur `uvicorn`, qui ne propage pas.
-    app.state.signals = signals.start("oceens", loggers=("uvicorn", "uvicorn.error"))
+    # `uvicorn.access` écrit une ligne par requête : sans elle, PostHog compte
+    # les erreurs d'une route mais pas ses requêtes, et aucun taux ne se calcule.
+    app.state.signals = signals.start(
+        "oceens", loggers=("uvicorn", "uvicorn.error", "uvicorn.access")
+    )
 
     logger.info("Initialisation de la base de données...")
     create_db_and_tables()
