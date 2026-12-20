@@ -74,6 +74,20 @@ def _mask_event(value):
     return value
 
 
+def _without_client_address(record: logging.LogRecord) -> logging.LogRecord:
+    """Une ligne de requête de uvicorn, sans l'adresse du visiteur.
+
+    Derrière App Service, uvicorn croit l'en-tête transmis et écrit l'adresse
+    réelle du visiteur, une donnée personnelle. Compter les requêtes d'une
+    route n'en a pas besoin. Les autres lignes sont rendues telles quelles.
+    """
+    if record.name != "uvicorn.access" or not isinstance(record.args, tuple):
+        return record
+    if not record.args:
+        return record
+    return logging.makeLogRecord({**record.__dict__, "args": ("-", *record.args[1:])})
+
+
 class _MaskingHandler(LoggingHandler):
     """Exporte une copie masquée de chaque ligne, trace d'exception comprise.
 
@@ -81,7 +95,7 @@ class _MaskingHandler(LoggingHandler):
     """
 
     def emit(self, record: logging.LogRecord) -> None:
-        message = record.getMessage()
+        message = _without_client_address(record).getMessage()
         if record.exc_info:
             message += "\n" + "".join(traceback.format_exception(*record.exc_info))
         masked = logging.makeLogRecord(
