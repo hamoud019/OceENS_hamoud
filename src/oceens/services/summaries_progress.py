@@ -7,6 +7,10 @@ finished; callers get counts and an estimated time left.
 
 The queue is shared by every survey and served by one daemon, so the estimate
 counts every pending job of the queue, not only the survey's own.
+
+This seam earns its place by locality: the three dashboards and the survey
+list read it instead of counting the queue themselves, so a change to the
+estimate (SECONDS_PER_JOB, or how the queue is counted) lands here only.
 """
 
 from dataclasses import dataclass
