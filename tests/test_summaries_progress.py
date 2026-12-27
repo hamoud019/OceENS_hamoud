@@ -71,6 +71,24 @@ def test_twelve_surveys_still_fit_d_and_a_thirteenth_does_not(session):
     assert left(progress) == 13 * JOBS_PER_SURVEY * TYPICAL_JOB  # 3 h 15
 
 
+# Un sondage du seed : 20 modules, 1,35 enseignant par module, 85 jobs
+# (requête de routers/summaries.py), et non les 45 de l'hypothèse A.
+SEED_JOBS_PER_SURVEY = 85
+
+
+def test_with_the_seeds_85_jobs_six_surveys_fit_d_and_a_seventh_does_not(session):
+    """Avec des programmes de la taille du seed, D cède dès 7 sondages."""
+    for survey_id in range(1, 7):
+        add_pending(session, survey_id, SEED_JOBS_PER_SURVEY)
+    assert left(survey_progress(session, survey_id=6)) <= REQUIREMENT_D  # 2 h 50
+
+    add_pending(session, 7, SEED_JOBS_PER_SURVEY)
+    progress = survey_progress(session, survey_id=7)
+
+    assert left(progress) > REQUIREMENT_D
+    assert left(progress) == 7 * SEED_JOBS_PER_SURVEY * TYPICAL_JOB  # 3 h 18
+
+
 def add(session, survey_id, status, count):
     for _ in range(count):
         session.add(Summary(survey_id=survey_id, http_status=status))
