@@ -4,13 +4,13 @@
 "generate", or, beyond that, the programme manager sees a true estimate of the time left,
 not a bare "12/45". (Design Document, EPF-MDE/OceENS#114; spec EPF-MDE/OceENS#153.)
 
-**The number came first.** The order, by date:
-1. **25 September 2026:** I wrote the 3 h requirement and its assumptions in my Design Document
-   (EPF-MDE/OceENS#114), before any code.
-2. **2 October 2026:** the module and its first test came after it, in
+**What came before the code.** The order, by date:
+1. **29 September 2026:** my Design Document (EPF-MDE/OceENS#114) had the assumptions and "a delay
+   of a few hours is expected; longer is fine if an estimated time is shown".
+2. **2 October 2026:** the module and its first test, in
    [#2](https://github.com/hamoud019/OceENS_hamoud/pull/2). The test was red before the module existed.
-3. **December 2026:** this ADR brings that requirement into this repository and adds the
-   design's limits, since the Design Document lives outside it.
+3. **12 October 2026:** I made "a few hours" precise: **3 h**. This came after the code; I could
+   have done better by writing the exact number first.
 
 **Where the number comes from.**
 

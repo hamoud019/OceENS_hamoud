@@ -8,7 +8,7 @@ The PostHog screenshots show times in my local time (UTC+1); the docs use UTC.
 
 | Point | Open this |
 |---|---|
-| C1.a: the number before the design | [ADR 0002](../adr/0002-summaries-wait-is-announced-not-shortened.md), "The number came first": 3 h written on 25 September, code on 2 October ([#2](https://github.com/hamoud019/OceENS_hamoud/pull/2)) |
+| C1.a: the number before the design | [ADR 0002](../adr/0002-summaries-wait-is-announced-not-shortened.md), "What came before the code": "a few hours, with an estimate if longer" on 29 September, code on 2 October ([#2](https://github.com/hamoud019/OceENS_hamoud/pull/2)), made precise as 3 h on 12 October |
 | C1.b: where the number comes from | ADR 0002, "Where the number comes from": assumptions A–D, and the code facts with file and line |
 | C1.c: the seam, and locality | ADR 0002, "The seam, and why it earns its place"; the module: `src/oceens/services/summaries_progress.py`, line 74; [#8](https://github.com/hamoud019/OceENS_hamoud/pull/8) |
 | C1.d: a test proves the number | `tests/test_summaries_progress.py`: an in-memory database, passed to the module; [#2](https://github.com/hamoud019/OceENS_hamoud/pull/2) (red first), [#11](https://github.com/hamoud019/OceENS_hamoud/pull/11) (against 3 h) |
