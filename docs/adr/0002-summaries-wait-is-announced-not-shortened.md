@@ -27,7 +27,7 @@ not a bare "12/45". (Design Document, EPF-MDE/OceENS#114; spec EPF-MDE/OceENS#15
 10 × 85 × 20 s = 17,000 s = **4 h 43**, beyond D. One survey takes 85 × 20 s ≈ **28 min**,
 within D.
 
-**Why 85 and not 45 (checked on 20 December 2026).** My first estimate was 45 jobs
+**Why 85 and not 45 (checked on 27 December 2026).** My first estimate was 45 jobs
 (3 open questions × 12 modules × 1.2 teachers, plus a few survey-wide questions), which gave
 2 h 30 for 10 surveys. The query of `routers/summaries.py` on each of the four seeded
 surveys gives **85 jobs** (79 about a module and a teacher, 6 survey-wide), so I use 85. The
